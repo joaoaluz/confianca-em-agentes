@@ -35,7 +35,8 @@ await navegador.close();
 function coletar() {
   const visivel = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.opacity !== "0"; };
   const px = (v) => v.split(" ").filter((x) => x.endsWith("px") && parseFloat(x) !== 0).map((x) => `${Math.round(parseFloat(x) * 10) / 10}px`);
-  const out = { cores: [], fundos: [], bordas: [], tamanhos: [], familias: [], pesos: [], espacos: [], raios: [], sombras: [], camadas: [], duracoes: [], icones: [], rolagens: [], listasLongas: [] };
+  const alvo = (el) => (el.id ? `#${el.id}` : `${el.tagName.toLowerCase()}.${[...el.classList].join(".")}`);
+  const out = { cores: [], fundos: [], bordas: [], tamanhos: [], familias: [], pesos: [], espacos: [], raios: [], sombras: [], camadas: [], duracoes: [], icones: [], rolagens: [], listasLongas: [], cortados: [] };
   for (const el of document.querySelectorAll("body *")) {
     if (!visivel(el)) continue;
     const s = getComputedStyle(el);
@@ -64,8 +65,12 @@ function coletar() {
     const rola = /(auto|scroll)/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 1;
     if (rola) {
       const focavel = el.tabIndex >= 0 || el.querySelector("a[href], button, input, select, textarea, [tabindex]:not([tabindex='-1'])");
-      out.rolagens.push({ alvo: el.id ? `#${el.id}` : `${el.tagName.toLowerCase()}.${[...el.classList].join(".")}`, teclado: Boolean(focavel), contem: s.overscrollBehaviorY === "contain" || s.overscrollBehaviorY === "none" });
+      out.rolagens.push({ alvo: alvo(el), teclado: Boolean(focavel), contem: s.overscrollBehaviorY === "contain" || s.overscrollBehaviorY === "none" });
     }
+    // Texto cortado sem jeito de ler (ui-ux.md, seção 9). O Recolhivel e o data-cortado aprovado ficam de fora.
+    const cortaY = /hidden|clip/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 1;
+    const cortaX = /hidden|clip/.test(s.overflowX) && el.scrollWidth > el.clientWidth + 1;
+    if ((cortaY || cortaX) && el.getBoundingClientRect().width > 1 && el.innerText.trim() && !el.closest("[data-recolhivel], [data-cortado]")) out.cortados.push(alvo(el));
     if (/^(UL|OL|TBODY)$/.test(el.tagName) || el.getAttribute("role") === "list") {
       if (el.children.length > 50) out.listasLongas.push(`${el.tagName.toLowerCase()}${el.id ? "#" + el.id : ""}: ${el.children.length} itens no DOM`);
     }
@@ -94,11 +99,13 @@ const foraDaEscala = metricas["Espaços (padding, margin, gap)"].filter(([v]) =>
 const rolagens = juntar("rolagens");
 const rolagemSemTeclado = [...new Set(rolagens.filter((r) => !r.teclado).map((r) => r.alvo))];
 const listas = [...new Set(juntar("listasLongas"))];
+const cortados = [...new Set(juntar("cortados"))];
 
 const resumo = Object.fromEntries(Object.entries(metricas).map(([k, v]) => [k, v.length]));
 resumo["Espaços fora da escala de 4 px"] = foraDaEscala.length;
 resumo["Rolagens sem acesso por teclado"] = rolagemSemTeclado.length;
 resumo["Listas com mais de 50 itens no DOM"] = listas.length;
+resumo["Textos cortados sem jeito de ler"] = cortados.length;
 
 // Relatório em Markdown.
 const linhas = [`# Inventário de design`, ``, `${rotas.join(", ")} em 390 e 1440 px.`, ``, `| Medida | Valores diferentes | Os mais usados |`, `|---|---|---|`];
@@ -110,6 +117,7 @@ linhas.push(``, `- Espaços fora da escala de 4 px: ${foraDaEscala.length ? fora
 linhas.push(`- Áreas com rolagem própria: ${[...new Set(rolagens.map((r) => r.alvo))].join(", ") || "nenhuma"}`);
 linhas.push(`- Rolagem sem acesso por teclado: ${rolagemSemTeclado.join(", ") || "nenhuma"}`);
 linhas.push(`- Listas com mais de 50 itens no DOM (virtualizar ou paginar?): ${listas.join("; ") || "nenhuma"}`);
+linhas.push(`- Textos cortados sem jeito de ler (deixar quebrar ou Recolhivel?): ${cortados.join(", ") || "nenhum"}`);
 console.log(linhas.join("\n"));
 
 if (salvar) { await writeFile(salvar, JSON.stringify(resumo, null, 2) + "\n"); console.log(`\nSalvo em ${salvar}.`); }

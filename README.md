@@ -17,7 +17,8 @@ só onde dói se der errado.
   banco e pagamento (concorrência, webhook duplicado, autorização…), com prompts de correção e uma
   auditoria que só lê.
 - [**ui-ux.md**](ui-ux.md): interface sem cara de IA e fácil de usar, em React e React Native.
-  Direção visual, tokens, controles, espaço, listas, ícones, movimento e acessibilidade, com regras
+  Direção visual, tokens, controles, espaço, tipografia, listas, texto longo que recolhe, ícones,
+  movimento e acessibilidade, com regras
   que o lint e os testes cobram, e o tapa de design para projetos que já existem.
 - [**dados-e-componentes.md**](dados-e-componentes.md): formatos de dados, componentes e exemplos de carteira, cardápio, fila e agenda.
 - [**composicao-de-telas.md**](composicao-de-telas.md): como escolher e revisar layouts de painéis, catálogos, editores e outras telas.

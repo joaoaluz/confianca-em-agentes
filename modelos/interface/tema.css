@@ -111,3 +111,28 @@
 @utility afundado {
   box-shadow: var(--afundado);
 }
+
+/* Texto que passa da altura (ui-ux.md, seção 9): recolhido em linhas, com fade. É o único lugar
+   que anima altura, e quem usa é o componente Recolhivel (recolhivel.tsx), não as telas. */
+@utility recolhivel {
+  overflow: hidden; /* hidden, não clip: o Tab num link escondido rola o bloco, e ele abre */
+  interpolate-size: allow-keywords; /* altura até auto; sem suporte, abre na hora */
+  &[data-recolhido] {
+    height: calc(var(--linhas, 6) * 1lh);
+    mask-image: linear-gradient(to bottom, black calc(100% - 2lh), transparent);
+  }
+  /* Clicar em qualquer ponto do bloco recolhido é clicar no botão: o ::after dele cobre o bloco. */
+  &[data-recolhido] ~ [aria-expanded="false"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    cursor: pointer;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    /* stylelint-disable-next-line declaration-property-value-disallowed-list -- a exceção da seção 12 */
+    transition: height 250ms var(--ease-saida);
+  }
+  @media print {
+    &[data-recolhido] { height: auto; mask-image: none; }
+  }
+}

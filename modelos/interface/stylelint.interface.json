@@ -4,10 +4,14 @@
     "color-named": ["never", { "message": "Cor solta. Use var(--token) do tema (DESIGN.md)." }],
     "declaration-property-value-disallowed-list": [
       {
-        "/^transition/": ["/\\ball\\b/", "/\\b(width|height|top|left|right|bottom|margin|padding)\\b/"],
+        "/^transition/": ["/\\ball\\b/", "/\\b(width|height|top|left|right|bottom|inset|margin|padding|block-size|inline-size|grid-template-rows|grid-template-columns)\\b/"],
         "/^(animation|transition)-timing-function$/": ["/^ease-in$/"]
       },
-      { "message": "Anime só transform e opacity, listando as propriedades (nada de all, de propriedades de layout nem de ease-in)." }
+      { "message": "Anime só transform e opacity, listando as propriedades (nada de all, de propriedades de layout nem de ease-in). Abrir e recolher texto é com o componente Recolhivel." }
+    ],
+    "declaration-property-unit-disallowed-list": [
+      { "font-size": ["px"], "line-height": ["px", "rem", "em"] },
+      { "message": "Fonte em rem, que acompanha a letra que a pessoa escolheu (WCAG 1.4.4), e entrelinha sem unidade (1.5)." }
     ]
   },
   "overrides": [

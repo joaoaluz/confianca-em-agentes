@@ -177,6 +177,7 @@ discutir: ela aponta o que ninguém escolheu, mas não diz o que a tela deve ser
 | Sinal | Troque por |
 |---|---|
 | Inter, Roboto ou a fonte do sistema, num peso só | Uma ou duas famílias escolhidas pelo produto; escala de tipos; dois ou três pesos com função |
+| A mesma entrelinha em tudo; tamanho em `px` | Entrelinha que cai quando o tamanho sobe; tamanhos em `rem` ([seção 8](#tipografia-escala-entrelinha-e-fonte)) |
 | Uma palavra do título em outra cor, itálico ou gradiente | Hierarquia por tamanho e peso |
 | Rótulo em CAIXA ALTA espaçada acima de todo título | Rótulo só quando informa algo (categoria, etapa) |
 | Numeração 01, 02, 03 sem sequência real | Numerar só passo, ranking ou linha do tempo |
@@ -192,6 +193,7 @@ discutir: ela aponta o que ninguém escolheu, mas não diz o que a tela deve ser
 | Emoji como ícone; ícones de bibliotecas misturadas | Uma biblioteca, um traço, um tamanho por contexto ([seção 10](#10-ícones-vida-com-função)) |
 | Um ícone num quadrado colorido em cima de todo card ou título | Ícone onde ajuda a reconhecer (navegação, ação, status), sempre com texto junto |
 | Lista sem fim na página, ou caixa com barra de rolagem vazia | Rolagem com motivo, busca acima da lista longa, paginação ou "Carregar mais" ([seção 9](#9-listas-e-rolagem)) |
+| Texto comprido cortado sem aviso, ou rolagem dentro do cartão | Deixar quebrar; se passar da altura do componente, recolher com fade e "Mostrar mais" ([seção 9](#conteúdo-que-passa-da-altura-recolher-e-expandir)) |
 
 **Movimento**
 
@@ -563,7 +565,7 @@ visíveis. Tooltip é rótulo curto, não manual.
 
 ---
 
-## 8. Espaço e alinhamento
+## 8. Espaço, tipografia e alinhamento
 
 Para escolher a estrutura da tela pela tarefa, consulte o [guia de composição de telas](composicao-de-telas.md).
 
@@ -573,6 +575,8 @@ Espaço é o que agrupa, separa e dá ritmo. Sem regra, cada tela ganha um `p-[1
 - **Perto o que é junto, longe o que é separado.** O espaço entre grupos é pelo menos o dobro do
   espaço dentro do grupo. Por exemplo: rótulo e campo, 4 a 8 px; um campo e outro, 16 px; uma seção
   e outra, 32 px ou mais.
+- **O título pertence ao que vem depois:** mais espaço em cima dele que embaixo (o dobro é um bom
+  começo). Título equidistante do bloco de cima e do de baixo parece solto.
 - **O mesmo padding em cada nível:**
 
 | Nível | Padding |
@@ -600,6 +604,65 @@ Espaço é o que agrupa, separa e dá ritmo. Sem regra, cada tela ganha um `p-[1
 **A regra que fica:** o lint barra valor arbitrário e margem em componente; o `inventario.mjs` conta
 quantos valores de espaço a interface usa de fato e quantos estão fora da escala, e no CI não deixa
 o número subir.
+
+### Tipografia: escala, entrelinha e fonte
+
+A família e a escala vêm do `DESIGN.md` (seção 2). As regras abaixo valem para qualquer escolha.
+
+- **Poucos tamanhos, numa escala.** De 4 a 6 tamanhos na interface toda, com uma razão constante
+  entre eles: 1,2 a 1,25 em ferramenta densa, 1,333 em página de leitura. Cada tamanho tem nome de
+  papel (`rotulo`, `corpo`, `titulo`, `destaque`), não de número.
+- **Corpo com 16 px ou mais na web;** 17 a 18 px para público mais velho ou leitura longa. Nada
+  abaixo de 12 px, nem a legenda. Interface densa encolhe o espaço, não a letra.
+- **Tamanho em `rem`, nunca em `px`.** O `rem` acompanha o tamanho de letra que a pessoa escolheu
+  no navegador; o `px` ignora essa escolha, e o texto não chega a 200% sem quebrar (WCAG 1.4.4).
+- **A entrelinha cai quando o tamanho sobe:** 1,5 a 1,6 no corpo; 1,3 a 1,4 em rótulo e texto
+  curto; 1,1 a 1,25 em título. Sempre sem unidade (`1.5`, não `24px`), para o filho herdar a
+  proporção e não o número.
+- **Dois ou três pesos, cada um com função:** texto, ênfase e título. Peso fino (300 ou menos) só
+  em tamanho de destaque: em texto pequeno ele some, principalmente no tema escuro.
+- **Medida:** de 45 a 75 caracteres por linha no texto corrido (`max-width: 65ch`, acima). Quanto
+  maior a entrelinha, mais longa a linha pode ser.
+- **Parágrafo se separa por espaço** (0,75 a 1 em), não por recuo nem por linha em branco.
+- **Quebra de linha:** `text-wrap: balance` nos títulos (seção 11) e `text-wrap: pretty` nos
+  parágrafos, que evita a palavra sozinha na última linha. O Firefox ainda ignora o `pretty`, e
+  nada quebra por isso.
+- **Palavra comprida em coluna estreita.** O português tem "credenciamento" e
+  "responsabilidades"; e-mail, URL e número de protocolo não têm onde quebrar. Com
+  `<html lang="pt-BR">`, use `hyphens: auto` no texto corrido de cartões e colunas estreitas, e
+  `overflow-wrap: anywhere` no dado que alguém digitou (e-mail, URL, código). Sem isso, o texto
+  estoura o cartão ou faz a página rolar para o lado.
+- **Alinhamento ótico:** `text-box: trim-both cap alphabetic` corta o espaço que a fonte reserva
+  acima e abaixo das letras. Com ele, o padding de botão, selo e etiqueta fica igual em cima e
+  embaixo de verdade, e o texto alinha com o ícone. É Baseline desde agosto de 2026 (Firefox 154);
+  em navegador antigo, nada muda.
+- **Link no meio do texto é sublinhado:** só a cor não basta (WCAG 1.4.1). O
+  `text-underline-offset` afasta o traço das letras.
+- **Números:** algarismos tabulares onde se compara (seção 11); valores e datas no formato do
+  Brasil (seção 17).
+
+**Carregar a fonte** sem a tela pular e sem mandar dado de quem visita para fora:
+- **Hospede a fonte no projeto** (`next/font`, Fontsource ou o arquivo em `public/`). Puxar da CDN
+  do Google Fonts entrega o IP de cada visitante ao Google: em 2022, um tribunal de Munique
+  condenou um site por isso, com base no GDPR. Com a fonte no projeto, a pergunta nem se coloca
+  para a LGPD.
+- **WOFF2, de preferência variável, só com os caracteres usados.** Uma fonte variável troca um
+  arquivo por peso por um arquivo só; o subconjunto `latin` já tem os acentos do português.
+- **`font-display: swap` e `preload` só da fonte do corpo** (seção 13).
+- **Fallback com as medidas da fonte** (`size-adjust`, `ascent-override`): a fonte do sistema
+  ocupa o mesmo espaço da escolhida, e a troca não empurra a tela (CLS). O `next/font` já faz isso;
+  fora dele, o Fontaine ou o Capsize calculam os valores.
+
+No React Native, a escala fica no `tema.ts`, com tamanho e entrelinha juntos em cada papel; a
+fonte do sistema no tamanho máximo é assunto da seção 14.
+
+**A regra que fica:**
+- o reset `--text-*` do tema tira a escala padrão do Tailwind, e o lint barra `text-[15px]`;
+- o stylelint barra `font-size` em `px` e entrelinha com unidade;
+- o `inventario.mjs` já conta tamanhos, famílias e pesos: o número certo é o da escala (4 a 6
+  tamanhos, 1 ou 2 famílias, 2 ou 3 pesos);
+- o `interface.spec.ts` aplica o espaçamento de texto da WCAG 1.4.12 e reprova texto cortado
+  ([seção 9](#conteúdo-que-passa-da-altura-recolher-e-expandir)).
 
 ---
 
@@ -659,6 +722,90 @@ a primeira coluna fixa, ou cada linha vira um cartão.
 **A regra que fica:** o axe acusa área com rolagem sem acesso pelo teclado; o `inventario.mjs` lista
 as áreas com rolagem própria e as listas com mais de 50 itens no DOM; o lint barra
 `overflow-y-scroll`.
+
+### Conteúdo que passa da altura: recolher e expandir
+
+A observação de um atendimento, a descrição de um produto, um comentário numa lista: o componente
+tem uma altura que serve para o caso comum, e o texto de verdade às vezes passa dela. Há três
+jeitos errados de resolver: `overflow: hidden` corta o resto sem avisar; a rolagem dentro do
+cartão vira rolagem dentro de rolagem; e `texto.slice(0, 200) + "…"` tira o resto também do leitor
+de tela e da busca da página.
+
+**Primeiro, escolha pelo conteúdo:**
+
+| Situação | Use |
+|---|---|
+| O texto cabe quase sempre | Deixar a linha quebrar e o componente crescer. É o padrão |
+| Linha de lista que leva a um detalhe (nome, assunto) | Reticências numa linha (`truncate`), com o texto inteiro no detalhe e numa dica ([seção 7](#dicas-tooltip-texto-de-ajuda-e-toggletip)) |
+| Texto complementar mais comprido que o resto do componente | **Recolher com fade**, com o botão "Mostrar mais" (abaixo) |
+| Blocos com título, que a pessoa abre por assunto ou procura com Ctrl+F (perguntas, cláusulas, itens da norma) | Acordeão: `<details>` ou o Collapsible da biblioteca, com várias seções abertas ao mesmo tempo |
+| A pessoa precisa ler tudo para decidir | Nada recolhido |
+
+**Nunca recolha** o que a pessoa precisa para acertar a tarefa: valor, prazo, erro, a pendência, o
+que diferencia dois itens parecidos. Conteúdo escondido é lido menos, e é justamente por isso que
+recolher serve só para o complementar.
+
+**Como o bloco recolhido se comporta:**
+- **Só recolhe o que passa de verdade.** O componente mede o conteúdo (`ResizeObserver`) e só
+  recolhe se sobrarem mais de duas linhas escondidas. Para revelar uma linha, um botão custa mais
+  que a própria linha.
+- **A altura conta linhas, não pixels:** `calc(var(--linhas) * 1lh)`. O corte cai entre duas
+  linhas e acompanha o tamanho da fonte e o zoom.
+- **O fade diz "tem mais":** as duas últimas linhas visíveis esmaecem até sumir, com
+  `mask-image`. A máscara apaga o próprio conteúdo, então funciona em qualquer fundo e nos dois
+  temas. Uma camada com a cor do fundo por cima quebra no tema escuro, na superfície tingida e no
+  hover da linha.
+- **O controle é um `<button>`** logo abaixo do texto, com `aria-expanded` e `aria-controls`, e
+  diz o que faz: "Mostrar mais" e "Mostrar menos", ou o que vai aparecer ("Ver as 12
+  observações"). Clicar em qualquer ponto do bloco recolhido também abre, porque o `::after` do
+  botão cobre o bloco: o alvo fica grande e continua sendo um botão só, na ordem do Tab. A seta do
+  botão gira ao abrir ([seção 10](#10-ícones-vida-com-função)).
+- **Abre com movimento curto:** a altura vai do recolhido até a do conteúdo em 200 a 300 ms, com
+  `ease-saida`, e o fade sai no começo. É a exceção à regra de animar só `transform` e `opacity`
+  ([seção 12](#12-movimento)), por isso vive numa classe do tema, `recolhivel`, e em nenhum outro
+  lugar. Com a redução de movimento, abre na hora.
+- **O foco nunca para num trecho escondido** (WCAG 2.4.11). O bloco usa `overflow: hidden`, não
+  `clip`: quando o Tab chega a um link da parte recolhida, o navegador rola o bloco por dentro, e o
+  componente abre ao perceber essa rolagem.
+- **A busca da página acha, mas pode não mostrar.** O texto inteiro fica no DOM, então o Ctrl+F
+  encontra a palavra, mas nada garante que o navegador abra o bloco para mostrá-la. Texto que a
+  pessoa costuma procurar com Ctrl+F (norma, contrato, regulamento) não recolhe com prévia: vai num
+  acordeão com `hidden="until-found"` (no Collapsible do Base UI, a opção `hiddenUntilFound`), que
+  o navegador abre sozinho ao achar o texto. O Safari ainda trata esse valor como `hidden` comum: a
+  seção continua abrindo no clique, só não abre pela busca.
+- **"Mostrar menos" não deixa a pessoa perdida:** se o começo do bloco já saiu da tela, a página
+  volta até ele ao recolher.
+- **Quem abriu decide fechar.** Atualizar os dados não recolhe de novo o que a pessoa abriu, e
+  abrir um bloco não fecha os outros.
+- **Impressão mostra tudo:** no `@media print`, sem altura fixa e sem máscara.
+
+**Na web,** a classe `recolhivel` está no [`tema.css`](modelos/interface/tema.css) e o componente,
+pronto, em [`recolhivel.tsx`](modelos/interface/recolhivel.tsx). Ele vai para `components/ui/` e é
+o único jeito de recolher texto no projeto:
+
+```tsx
+<Recolhivel linhas={4} className="text-corpo">
+  <p>{atendimento.observacao}</p>
+</Recolhivel>
+```
+
+A `className` leva a classe de texto do conteúdo, porque a altura conta as linhas dela.
+
+**No React Native** não há `mask-image` nem `lh`. Meça as linhas uma vez sem limite
+(`onTextLayout`, `nativeEvent.lines.length`) e só então aplique o `numberOfLines`; o botão
+"Mostrar mais" tira o limite. O fade é um gradiente na cor da superfície do tema sobre as duas
+últimas linhas, e a altura anima pelo Reanimated (`layout={LinearTransition}`), respeitando a
+redução de movimento.
+
+**A regra que fica:**
+- o `interface.spec.ts` aplica o espaçamento de texto da WCAG 1.4.12 (entrelinha 1,5; letras
+  0,12 em; palavras 0,16 em; 2 em depois de cada parágrafo) e reprova texto cortado sem jeito de ler: caixa com
+  `overflow` escondido e conteúdo maior que ela, fora dos blocos `data-recolhivel`. Reticências que
+  a pessoa aprovou (o texto inteiro está no detalhe) levam `data-cortado="motivo"`;
+- o mesmo arquivo abre cada bloco recolhido: o botão só existe quando há o que mostrar, começa com
+  `aria-expanded="false"`, abre o bloco inteiro, e o foco num link escondido também abre;
+- o stylelint barra animação de altura (`height`, `block-size`, `grid-template-rows`) fora do tema;
+- o `inventario.mjs` conta os textos cortados, e o número não pode subir.
 
 ---
 
@@ -895,6 +1042,7 @@ todo.
 | Retorno de toque no botão | 100 a 160 ms |
 | Tooltip, popover pequeno | 125 a 200 ms |
 | Menu, select | 150 a 250 ms |
+| Abrir e recolher um bloco no lugar ("Mostrar mais", acordeão) | 200 a 300 ms |
 | Modal, gaveta, sheet | 200 a 500 ms |
 
 - **Interface abaixo de 300 ms.** Modal, gaveta e sheet são as exceções.
@@ -906,7 +1054,11 @@ todo.
 **Física**
 
 - Só `transform` e `opacity`. Animar `width`, `height`, `top` ou `margin` recalcula o layout a cada
-  quadro e engasga.
+  quadro e engasga. **A exceção é abrir e recolher um bloco no lugar** (o "Mostrar mais", o
+  acordeão): ali é a altura que mostra o que mudou. Ela anima só pela classe `recolhivel` do tema
+  ([seção 9](#conteúdo-que-passa-da-altura-recolher-e-expandir)), um bloco por vez, com
+  `interpolate-size: allow-keywords`, que leva a altura até `auto`. No fim de 2026, só o Chrome e
+  o Edge animam; no Firefox e no Safari o bloco abre na hora, e nada quebra.
 - Nunca `scale(0)`: comece de `scale(0.95)` com `opacity: 0`.
 - Popover cresce a partir do botão que o abriu (`transform-origin`), não do centro.
 - Toque no botão: `scale(0.97)` no `:active`.
@@ -1109,7 +1261,7 @@ entrega.
 | Vazio (primeiro uso) | Diz o que é e oferece **uma** ação clara |
 | Erro | Diz o que houve e como resolver, perto de onde aconteceu |
 | Poucos itens / muitos itens | Não fica esquisita com 1 item nem com 500 |
-| Texto longo | Nome de 60 caracteres, título de três linhas |
+| Texto longo | Nome de 60 caracteres, título de três linhas; o que passa da altura do componente recolhe com "Mostrar mais" ([seção 9](#conteúdo-que-passa-da-altura-recolher-e-expandir)) |
 | Sem permissão | Explica e indica o caminho |
 | Sem conexão ou lento (celular) | Mostra o que tem e avisa o que não salvou |
 | Sucesso | Confirma com o mesmo verbo da ação ("Consulta remarcada") |
@@ -1150,6 +1302,9 @@ no país e nos de órgãos de governo. A referência técnica é a WCAG 2.2, ní
 - **Nome acessível e dica** em todo botão só com ícone ([seção 7](#dicas-tooltip-texto-de-ajuda-e-toggletip)).
 - **Contraste:** 4,5:1 no texto, 3:1 em texto grande e em borda de controle. Informação nunca só
   pela cor.
+- **Texto que aguenta ajuste:** com a letra em 200% (WCAG 1.4.4) ou com o espaçamento de texto
+  aumentado (WCAG 1.4.12), nada some nem se sobrepõe. Por isso tamanho em `rem`, caixa que cresce
+  com o texto e nada de `overflow: hidden` em texto ([seção 9](#conteúdo-que-passa-da-altura-recolher-e-expandir)).
 - **No React Native:** `accessibilityRole` e `accessibilityLabel`; o retorno tátil não substitui o
   anúncio do leitor de tela.
 
@@ -1157,6 +1312,7 @@ no país e nos de órgãos de governo. A referência técnica é a WCAG 2.2, ní
 
 - `eslint-plugin-jsx-a11y` no lint;
 - o axe (`@axe-core/playwright`) no `interface.spec.ts`, nos dois temas;
+- o teste de espaçamento de texto (WCAG 1.4.12) no `interface.spec.ts`;
 - o addon de acessibilidade do Storybook em cada história;
 - **testes que buscam pelo papel e pelo nome:** `getByRole('button', { name: 'Marcar horário' })` no
   Playwright e no React Native Testing Library. Se o botão perder o nome acessível, o teste quebra.
@@ -1217,7 +1373,9 @@ Lint e testes garantem o piso. O resto se vê na tela. O ciclo é este:
 | Controles | Cada escolha usa o controle certo (seção 7)? |
 | Fidelidade | Só tokens; tipografia e cores do DESIGN.md; o lugar ousado existe e é um só? |
 | Ritmo | Menos espaço dentro do grupo que entre grupos? Os alinhamentos são deliberados? |
+| Tipografia | Poucos tamanhos, todos da escala? Entrelinha folgada no corpo e justa no título? Linhas de até 75 caracteres? |
 | Listas | Lista longa tem busca, paginação ou rolagem com motivo? Dá para rolar com o teclado? |
+| Texto longo | Algum texto cortado sem jeito de ler? O que recolhe mostra que tem mais, abre inteiro e só esconde o complementar? |
 | Ícones | Cada ícone ajuda a reconhecer, tem texto junto e é do mesmo conjunto? |
 | Dicas | Onde a pessoa pode ficar em dúvida, a dica está lá? O que é essencial está visível, não só no tooltip? |
 | Acabamento | Botão sobe, campo afunda? Tudo que se toca tem os estados? A elevação e os raios seguem a escala? O campo tem contorno visível? |
@@ -1265,9 +1423,9 @@ aprova.
 | Passada | O que muda |
 |---|---|
 | 1. Tokens | Cores, fontes, espaços, raios e sombras viram tokens; o tema perde a paleta padrão |
-| 2. Espaço e alinhamento | Padding por nível, `gap` no pai, largura de leitura (seção 8) |
+| 2. Espaço, tipografia e alinhamento | Padding por nível, `gap` no pai, largura de leitura, escala de tipos e entrelinha (seção 8) |
 | 3. Controles | Select de poucas opções vira rádio, chave em formulário vira checkbox (seção 7) |
-| 4. Estados | Vazio, erro, carregando e texto longo nas telas mais usadas; a passagem entre os estados (seção 15) |
+| 4. Estados | Vazio, erro, carregando e texto longo nas telas mais usadas; texto cortado vira texto que quebra ou que recolhe (seção 9); a passagem entre os estados (seção 15) |
 | 5. Listas e rolagem | Busca, paginação, virtualização, rolagem acessível (seção 9) |
 | 6. Ícones | Um conjunto só, com texto, no lugar dos emojis (seção 10) |
 | 7. Composição | O elemento sob medida; grupos por decisão em vez de um cartão para cada bloco; a decisão pendente com o maior peso (seção 11) |
@@ -1301,7 +1459,7 @@ do pacote, em `node_modules/next/dist/docs`.
 | Tailwind CSS | v4.3 | Configuração no CSS (`@theme`); container queries embutidas |
 | Componentes | shadcn/ui sobre Base UI (padrão) ou Radix; React Aria para widgets complexos | O código fica no seu repositório |
 | Animação | CSS primeiro; Motion (`motion/react`) quando precisar | |
-| Plataforma | View Transitions na mesma página, `@starting-style`, Popover API, posicionamento por âncora, `text-wrap: balance` e cores em OKLCH | Confira o suporte das animações ligadas à rolagem e das View Transitions entre páginas |
+| Plataforma | View Transitions na mesma página, `@starting-style`, Popover API, posicionamento por âncora, `text-wrap: balance`, `text-box`, a unidade `lh`, `mask-image` e cores em OKLCH | Confira o suporte das animações ligadas à rolagem, das View Transitions entre páginas, do `interpolate-size` (só Chrome e Edge), do `text-wrap: pretty` (falta o Firefox) e do `hidden="until-found"` (falta o Safari) |
 | Ícones | Lucide (`lucide-react`, a do shadcn/ui), Phosphor, Tabler ou Material Symbols: um só | |
 | Testes | Playwright com `@axe-core/playwright`; Storybook 10 com os addons de Vitest e de acessibilidade; Lighthouse CI | Regressão visual pelo Playwright, ou por Chromatic ou Argos |
 | Tokens | DESIGN.md (alpha) e o formato do W3C (DTCG 2025.10, o primeiro estável) | O `design.md export --format dtcg` converte |
@@ -1387,7 +1545,10 @@ e tirar screenshots para uma pasta fora do git.
 7. Uso (seção 3): faça a tarefa principal das 3 telas mais usadas só com o teclado e conte os
    passos. Anote onde o foco se perde.
 8. Confira os estados das 3 telas mais usadas (carregando, vazio, erro, texto longo), 320 px
-   (rolagem lateral) e os alvos de toque menores que 24 px.
+   (rolagem lateral), os alvos de toque menores que 24 px e o texto que some com o espaçamento
+   da WCAG 1.4.12 (cortado por overflow, line-clamp ou slice no código, sem jeito de ler o resto).
+9. Tipografia (seção 8): quantos tamanhos, pesos e entrelinhas a interface usa, font-size em px,
+   corpo abaixo de 16 px e fonte puxada de CDN de terceiros.
 
 Entregue AUDITORIA-UI.md (não vai para o git), com:
 - os números do inventário;
@@ -1495,6 +1656,10 @@ Não comece a passada seguinte sem o meu OK.
 | Mudança no DESIGN.md ou no tema | Amarelo no classificador: muda todas as telas | 8 |
 | Texto sem as expressões proibidas | Script no CI | 2 |
 | Espaço só da escala; componente sem margem externa | `inventario.mjs`; `no-restricted-classes` em `components/ui/` | 2 |
+| Tipos só da escala; tamanho em `rem`; entrelinha sem unidade | Reset `--text-*` e `no-unknown-classes`; stylelint; `inventario.mjs` | 2 |
+| Texto não some com o espaçamento da WCAG 1.4.12; reticências só com `data-cortado` aprovado | `interface.spec.ts`; `inventario.mjs` | 2 e 5 |
+| Texto que passa da altura recolhe pelo componente: botão só quando há o que mostrar, `aria-expanded`, abre inteiro e no foco | `interface.spec.ts` | 5 |
+| Altura anima só pela classe `recolhivel` do tema | stylelint | 2 |
 | Rolagem acessível pelo teclado; nada de `overflow-y-scroll` | axe; `inventario.mjs`; `no-restricted-classes` | 2 e 5 |
 | Uma biblioteca de ícones; nada de emoji como ícone | `no-restricted-imports`; `no-restricted-syntax` | 2 |
 | Sombra só dos tokens, numa escala de elevação; relevo pela classe do tema | Reset `--shadow-*` e `no-unknown-classes`; `inventario.mjs` | 2 |
@@ -1553,4 +1718,20 @@ Não comece a passada seguinte sem o meu OK.
 - Max Stoiber: [Margin considered harmful](https://mxstbr.com/thoughts/margin) e [Gap is the new margin](https://frontendmasters.com/blog/gap-is-the-new-margin/) (Frontend Masters)
 - Expo: [Symbols](https://docs.expo.dev/versions/latest/sdk/symbols/) (SF Symbols e animações no iOS)
 - Dicas: [WCAG 1.4.13, conteúdo no hover ou no foco](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html); Nielsen Norman Group, [tooltip guidelines](https://www.nngroup.com/articles/tooltip-guidelines/); Heydon Pickering, [Tooltips & Toggletips](https://inclusive-components.design/tooltips-toggletips/); o Tooltip do [Base UI](https://base-ui.com/react/components/tooltip) e do [Radix](https://www.radix-ui.com/primitives/docs/components/tooltip)
+- Tipografia: Robert Bringhurst, *The Elements of Typographic Style* (medida de 45 a 75 caracteres);
+  WCAG, [1.4.4 Resize text](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html) e
+  [1.4.12 Text spacing](https://www.w3.org/WAI/WCAG22/Understanding/text-spacing); MDN,
+  [`text-box-trim`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/text-box-trim)
+  e [`hyphens`](https://developer.mozilla.org/en-US/docs/Web/CSS/hyphens); web.dev,
+  [novidades de agosto de 2026](https://web.dev/blog/web-platform-08-2026) (`text-box` no Firefox
+  154); caniuse, [`text-wrap: pretty`](https://caniuse.com/mdn-css_properties_text-wrap_pretty);
+  The Register, [o caso do Google Fonts em Munique](https://www.theregister.com/2022/01/31/website_fine_google_fonts_gdpr/) (2022)
+- Texto que passa da altura: W3C, [falha F104](https://www.w3.org/WAI/WCAG22/Techniques/failures/F104)
+  (texto cortado por `overflow: hidden` com o espaçamento aumentado); Nielsen Norman Group,
+  [progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/) e
+  [accordions on desktop](https://www.nngroup.com/articles/accordions-on-desktop/); Chrome for
+  Developers, [animar até o tamanho intrínseco](https://developer.chrome.com/docs/modern-web-guidance/guides/css/animate-to-intrinsic-sizes)
+  (`interpolate-size`) e o guia de
+  [conteúdo escondido que a busca acha](https://github.com/GoogleChrome/modern-web-guidance/blob/main/skills/modern-web-guidance/guides/ui-behaviors/search-hidden-content.md);
+  caniuse, [`interpolate-size`](https://caniuse.com/mdn-css_properties_interpolate-size_allow-keywords)
 - Teclado e barras do sistema: Expo, [keyboard handling](https://docs.expo.dev/guides/keyboard-handling/), [safe areas](https://docs.expo.dev/develop/user-interface/safe-areas/) e [edge-to-edge no Android](https://expo.dev/blog/edge-to-edge-display-now-streamlined-for-android); [react-native-keyboard-controller](https://kirillzyusko.github.io/react-native-keyboard-controller/); [react-native-safe-area-context](https://github.com/AppAndFlow/react-native-safe-area-context); Android, [edge-to-edge](https://developer.android.com/develop/ui/views/layout/edge-to-edge); Chrome, [o teclado e o viewport](https://developer.chrome.com/blog/viewport-resize-behavior)

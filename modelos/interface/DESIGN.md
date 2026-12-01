@@ -140,7 +140,9 @@ de 60 anos e usam o celular com a fonte grande.
 Uma família só, a Atkinson Hyperlegible Next, em dois pesos: 400 no texto e 700 nos títulos.
 Os números de horário e de valor usam algarismos tabulares (`numeric`), para alinharem em coluna.
 O corpo tem 17 px, não 16, porque o público lê com dificuldade. Linhas de até 70 caracteres.
-Títulos com `text-wrap: balance`, parágrafos com `text-wrap: pretty`.
+Títulos com `text-wrap: balance`, parágrafos com `text-wrap: pretty`. No tema, os tamanhos vão
+em `rem` e as entrelinhas sem unidade. A fonte é hospedada no próprio projeto, sem CDN de
+terceiros.
 
 ## Layout
 
@@ -175,11 +177,13 @@ ficam nesta tabela e no tema.
 | `surface-enter` | 220 ms | `cubic-bezier(0.23, 1, 0.32, 1)` | Menu, popover, toast entrando |
 | `surface-exit` | 160 ms | `cubic-bezier(0.23, 1, 0.32, 1)` | Saindo: mais rápido que a entrada |
 | `sheet` | 400 ms | `cubic-bezier(0.32, 0.72, 0, 1)` | Sheet e gaveta |
+| `expand` | 250 ms | `cubic-bezier(0.23, 1, 0.32, 1)` | "Mostrar mais": o bloco recolhido abre no lugar |
 
 - **Move:** o que responde ao toque da pessoa; o que entra e sai da tela.
 - **Não move:** a lista ao rolar, os cartões ao passar o mouse, nada que se repete o dia todo.
 - **Um momento só:** a confirmação da consulta marcada (o cartão "Próxima consulta" aparece).
-- Só `transform` e `opacity`. Com "reduzir movimento" ligado, fica só o esmaecer.
+- Só `transform` e `opacity`; a altura, só no `expand`, pela classe `recolhivel` do tema. Com
+  "reduzir movimento" ligado, fica só o esmaecer.
 
 ## Voice & Content Strategy
 
@@ -198,6 +202,8 @@ ficam nesta tabela e no tema.
   estado.
 - Estados obrigatórios de toda tela: carregando (esqueleto com o formato do conteúdo), vazio,
   erro, lista longa, texto longo (nome de 60 caracteres), sem conexão.
+- Observação que passa de 4 linhas no cartão da consulta recolhe com o `Recolhivel`. Data, hora,
+  local e profissional nunca recolhem.
 - Ação destrutiva pede confirmação ou oferece "Desfazer".
 
 ## Do's and Don'ts

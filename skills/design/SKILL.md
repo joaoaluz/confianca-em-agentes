@@ -98,7 +98,8 @@ reconhece do mundo real e que vira o lugar ousado.
 **Nos dois caminhos, o DESIGN.md sai completo:**
 - cores do claro e do escuro, com cada par de fundo e texto declarado como componente, para o
   contraste de todos ser conferido;
-- tipografia (uma ou duas famílias, escala, dois ou três pesos);
+- tipografia (uma ou duas famílias, escala de 4 a 6 tamanhos, entrelinha por tamanho, dois ou
+  três pesos, a fonte hospedada no projeto; seção 8);
 - espaço em múltiplos de 4, raios por papel (seção 11), três níveis de elevação e o contorno de
   campo com 3:1;
 - movimento numa tabela no texto (seção 12);
@@ -119,7 +120,8 @@ Pare para o OK. Com o argumento `design-md`, o trabalho termina aqui.
 ## Etapa 2. Tema: os tokens no código
 
 - **Web com Tailwind v4:** `tema.css`, com o reset das escalas padrão e os tokens do DESIGN.md
-  (seção 5). Tailwind v3 ou outro jeito de escrever estilo: diga como vai adaptar antes de fazer.
+  (seção 5), e o `recolhivel.tsx` em `components/ui/`, que usa a classe `recolhivel` do tema
+  (seção 9). Tailwind v3 ou outro jeito de escrever estilo: diga como vai adaptar antes de fazer.
 - **React Native:** `tema.ts`, com os tipos que recusam espaço fora da escala.
 - **Projeto que já usa a paleta padrão:** NÃO apague nada. Mostre o mapeamento das classes atuais
   para os tokens, e migre uma pasta por PR, com o `no-unknown-classes` como aviso até acabar.
@@ -138,7 +140,8 @@ Pare para o OK. Com o argumento `design-md`, o trabalho termina aqui.
 ## Etapa 4. Testes de tela
 
 - **Web:** `interface.spec.ts` nas telas-chave. Ele confere larguras, alvos de toque, axe nos dois
-  temas, contorno de campo, dica no foco e regressão visual. Mais o teste de tarefa das 3 telas mais
+  temas, contorno de campo, dica no foco, texto que não some com o espaçamento da WCAG 1.4.12,
+  bloco recolhido e regressão visual. Mais o teste de tarefa das 3 telas mais
   usadas, só com o teclado e com orçamento de passos (seção 3).
 - **React Native:** fluxos do Maestro com screenshot em telefone pequeno, tablet e fonte no máximo,
   e um fluxo por formulário com o teclado aberto no último campo e a navegação de três botões

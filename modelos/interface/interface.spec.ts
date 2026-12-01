@@ -1,5 +1,5 @@
-// Testes de interface que não dependem de gosto: largura, alvo de toque, acessibilidade e,
-// só nas telas-chave, regressão visual.
+// Testes de interface que não dependem de gosto: largura, alvo de toque, acessibilidade, texto
+// que não some e, só nas telas-chave, regressão visual.
 // npm i -D @playwright/test @axe-core/playwright   (baseURL e webServer no playwright.config)
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
@@ -13,6 +13,9 @@ const TELAS = [
 // (--update-snapshots) é mudar teste: o PR fica amarelo e diz o porquê.
 const REGRESSAO = ["inicio"];
 const LARGURAS = [320, 390, 768, 1024, 1440];
+// Os mínimos da WCAG 1.4.12: com eles, nenhum texto pode sumir nem se sobrepor.
+const ESPACAMENTO_WCAG = `* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; }
+p { margin-block-end: 2em !important; }`;
 
 for (const { nome, rota } of TELAS) {
   test.describe(nome, () => {
@@ -95,6 +98,48 @@ for (const { nome, rota } of TELAS) {
       expect(problemas).toEqual([]);
     });
 
+    for (const largura of [390, 1440]) {
+      test(`${largura}px: nenhum texto some com o espaçamento da WCAG 1.4.12`, async ({ page }) => {
+        await page.setViewportSize({ width: largura, height: 900 });
+        await page.goto(rota);
+        await page.addStyleTag({ content: ESPACAMENTO_WCAG });
+        const cortados = await page.evaluate(textosCortados);
+        expect(cortados, "texto cortado sem jeito de ler: deixe quebrar ou use o Recolhivel (ui-ux.md, seção 9)").toEqual([]);
+      });
+    }
+
+    test("bloco recolhido: botão só quando há o que mostrar, abre inteiro e abre no foco", async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" }); // abre na hora, sem esperar a animação
+      await page.goto(rota);
+      const corta = (el: Element) => el.scrollHeight > el.clientHeight + 1;
+      const problemas: string[] = [];
+      for (const bloco of await page.locator("[data-recolhivel]").all()) {
+        const resumo = (await bloco.evaluate((el) => el.outerHTML)).slice(0, 70);
+        const botao = page.locator(`[aria-controls="${await bloco.getAttribute("id")}"]`);
+        if ((await botao.count()) === 0) {
+          if (await bloco.evaluate(corta)) problemas.push(`${resumo}: cortado e sem botão`);
+          continue;
+        }
+        if ((await botao.getAttribute("aria-expanded")) !== "false") { problemas.push(`${resumo}: começa aberto`); continue; }
+        if (!(await bloco.evaluate(corta))) problemas.push(`${resumo}: botão sem nada escondido para mostrar`);
+        await botao.click();
+        if ((await botao.getAttribute("aria-expanded")) !== "true") problemas.push(`${resumo}: o botão não diz que abriu`);
+        if (await bloco.evaluate(corta)) problemas.push(`${resumo}: aberto, ainda corta o texto`);
+        await botao.click();
+        // O foco num link da parte escondida abre o bloco (WCAG 2.4.11).
+        const escondido = bloco.locator("a[href], button, input, select, textarea, [tabindex]:not([tabindex='-1'])").last();
+        if (await escondido.count()) {
+          await escondido.focus();
+          try {
+            await expect(botao).toHaveAttribute("aria-expanded", "true", { timeout: 1000 });
+          } catch {
+            problemas.push(`${resumo}: o foco num trecho escondido não abre o bloco`);
+          }
+        }
+      }
+      expect(problemas).toEqual([]);
+    });
+
     if (REGRESSAO.includes(nome)) {
       for (const largura of [390, 1440]) {
         test(`${largura}px: igual à referência`, async ({ page }) => {
@@ -107,6 +152,24 @@ for (const { nome, rota } of TELAS) {
       }
     }
   });
+}
+
+// Roda dentro da página. Texto cortado: caixa com overflow escondido e conteúdo maior que ela.
+// O bloco do Recolhivel tem o próprio botão; reticências que o humano aprovou (o texto inteiro
+// está no detalhe) levam data-cortado="motivo".
+function textosCortados() {
+  const cortados: string[] = [];
+  for (const el of document.querySelectorAll<HTMLElement>("body *")) {
+    const s = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    if (r.width <= 1 || r.height <= 1 || s.visibility === "hidden") continue; // invisível ou só para leitor de tela
+    const sobraY = /hidden|clip/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 1;
+    const sobraX = /hidden|clip/.test(s.overflowX) && el.scrollWidth > el.clientWidth + 1;
+    if (!(sobraY || sobraX) || !el.innerText.trim()) continue;
+    if (el.closest("[data-recolhivel], [data-cortado]")) continue;
+    cortados.push(el.outerHTML.slice(0, 80));
+  }
+  return cortados;
 }
 
 // Roda dentro da página. Um canvas de 1 px faz a mistura das cores (inclusive oklch e
