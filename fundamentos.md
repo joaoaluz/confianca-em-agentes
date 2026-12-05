@@ -13,7 +13,7 @@ Pedir "faça seguro" no prompt não resolve, pelo mesmo motivo que pedir qualida
 código. Por isso cada fundamento termina numa **regra que fica**: uma constraint, um teste ou um
 lint que barra o erro na próxima vez, porque o próximo agente não vai ler este arquivo.
 
-## Os 13 fundamentos
+## Os 14 fundamentos
 
 | # | Fundamento | A pergunta que ninguém fez |
 |---|---|---|
@@ -30,6 +30,7 @@ lint que barra o erro na próxima vez, porque o próximo agente não vai ler est
 | 11 | [Dependências inventadas](#11-dependências-inventadas) | Esse pacote existe mesmo? |
 | 12 | [Dinheiro e tempo](#12-dinheiro-e-tempo) | R$ 0,10 + R$ 0,20 dá R$ 0,30? |
 | 13 | [Prompt injection](#13-prompt-injection) | E se o texto que a IA lê der ordens? |
+| 14 | [Conexões com o banco](#14-conexões-com-o-banco) | E se mil requisições pedirem conexão ao mesmo tempo? |
 
 ## Como usar
 
@@ -53,7 +54,8 @@ Spring, `@Version` e `@Transactional`; no Oracle, o erro de duplicidade é o `OR
 | Projeto pessoal pequeno | 3, 6 e 11; mais o 2 se tiver pagamento |
 | Produto com usuários, app mobile com backend, API pública | Todos, a partir da auditoria |
 | Código regulado (pagamentos, saúde, LGPD) | Todos; 1, 2, 3, 6, 7 e 12 sempre vermelhos |
-| Infra, migrações, dados irreversíveis | 7, 8 e 9 |
+| Infra, migrações, dados irreversíveis | 7, 8, 9 e 14 |
+| App serverless ou edge com banco | Os do perfil de base, mais o 14 desde o primeiro deploy |
 | Biblioteca ou CLI | 4, 5, 8, 9 e 11 |
 | Código legado sem testes | O 5 primeiro (testes de caracterização), depois a auditoria |
 | App com IA | Os do perfil de base, mais o 13 |
@@ -805,6 +807,125 @@ com efeito não pedir confirmação. Mudar o prompt, o modelo ou a lista de ferr
 
 ---
 
+## 14. Conexões com o banco
+
+**O que é:** abrir uma conexão com o banco é caro (rede, TLS, autenticação e, no Postgres, um
+processo novo no servidor), e o banco aceita poucas ao mesmo tempo. O pool abre algumas conexões e
+empresta uma para cada consulta, que devolve ao terminar. O agente erra de três jeitos: cria um
+cliente ou um pool novo a cada requisição; pega uma conexão emprestada e não devolve no caminho de
+erro; e multiplica pools sem fazer a conta, porque cada instância, cada worker e cada função
+serverless tem o seu.
+
+**Onde quebra:** `new Pool()` ou `new PrismaClient()` dentro do handler; o servidor de
+desenvolvimento criando um cliente novo a cada recarga; `pool.connect()` sem `release()` quando a
+consulta falha; transação aberta enquanto espera um serviço de fora ou a pessoa (fundamento 9);
+função serverless conectando direto no banco; pool grande "para garantir"; migração e
+`LISTEN/NOTIFY` passando por um pooler em modo transação.
+
+**Sinal de que você tem:** `too many connections`, `remaining connection slots are reserved` ou
+`sorry, too many clients already`; timeout para pegar conexão do pool com o banco quase parado; app
+que trava depois de algumas horas e volta ao reiniciar (vazamento); conexões `idle in transaction`
+no `pg_stat_activity`; `prepared statement already exists` atrás do pooler.
+
+**Por que importa:** quando as conexões acabam, o app inteiro para, inclusive login e health check.
+O erro aparece longe da causa: uma rota que vaza derruba todas as outras. E nada disso aparece no
+teste local, só com carga.
+
+**Como resolve:**
+
+1. **Um pool por processo, criado uma vez, num módulo só** (`src/db/`). Toda consulta passa por
+   ele. Em desenvolvimento, com recarga a quente, guarde o cliente no `globalThis` para não criar um
+   a cada recarga.
+2. **A conta antes do tamanho:** `pool × instâncias × workers por instância ≤ limite do banco −
+   reserva`. A reserva é para migração, acesso de administrador, réplica e painel. Comece pequeno
+   (de 5 a 10 por instância) e só aumente com medida: o banco rende mais com poucas conexões
+   ativas, perto de duas por núcleo do servidor do banco. Pool maior que isso deixa tudo mais
+   lento, não mais rápido. Escreva a conta no README de infraestrutura.
+3. **Toda conexão emprestada volta, inclusive no erro.** Prefira a consulta direta do pool
+   (`pool.query()`) e o helper de transação da biblioteca, que devolvem sozinhos. Se precisar pegar
+   a conexão na mão, `try/finally` com `release()`.
+4. **Transação curta.** Nada de chamada externa, e-mail, IA ou espera da pessoa dentro dela.
+5. **Três timeouts, e nenhum infinito:**
+   - para pegar conexão do pool: estourou, a requisição falha rápido (503), em vez de enfileirar
+     até o app inteiro travar;
+   - para a consulta: `statement_timeout` no papel do app, no banco;
+   - para a transação esquecida: `idle_in_transaction_session_timeout`, também no papel do app.
+
+   O tempo de conexão ociosa no pool fica menor que o do pooler, do banco e do firewall; onde a
+   rede derruba conexão parada, ligue a checagem de conexão viva antes do uso.
+6. **Serverless e edge, sempre com pooler:** o pooler em modo transação (PgBouncer, Supavisor,
+   RDS Proxy, o endpoint com pool do Neon, Hyperdrive), um pool pequeno por instância, criado fora
+   do handler. Na Vercel com Fluid compute, registre o pool com `attachDatabasePool`, do
+   `@vercel/functions`, para as conexões ociosas fecharem antes de a instância dormir. Para consulta
+   avulsa, um driver HTTP do provedor dispensa pool.
+7. **O modo transação não guarda estado de sessão.** Atrás dele, nada de `SET` de sessão, advisory
+   lock de sessão, `LISTEN/NOTIFY` e tabela temporária. Prepared statement, só se o pooler
+   suportar; senão, desligue no driver. Migração, `LISTEN` e job longo usam a conexão direta ou o
+   modo sessão, com uma URL própria (`DIRECT_URL`).
+8. **Um pool e um papel por tipo de carga:** requisições web, jobs em segundo plano e relatórios em
+   pools separados, cada um com `application_name` próprio e com `CONNECTION LIMIT` no papel do
+   banco. Um relatório pesado não pode tomar as conexões do login. Leitura pesada vai para a
+   réplica, com pool próprio.
+9. **Desligar limpo:** no `SIGTERM`, parar de aceitar requisições, esperar as consultas em curso e
+   fechar o pool (`pool.end()`). O health check usa o pool, não abre conexão nova a cada chamada.
+10. **Medir:** conexões em uso, ociosas e esperando, e o tempo para pegar uma, como métricas. Alerta
+    quando há espera contínua ou conexão `idle in transaction`.
+
+**Onde fica cada ajuste**, nos stacks mais comuns:
+
+| Stack | Pool | Cuidado |
+|---|---|---|
+| Node com `pg` | `new Pool({ max, connectionTimeoutMillis, idleTimeoutMillis })` | `pool.query()` para consulta avulsa; `client.release()` no `finally` |
+| Prisma, com driver adapter (versão 7 em diante) | Tamanho e timeouts no adapter (por exemplo, no `Pool` do `pg`), não na URL | Um `PrismaClient` só, no `globalThis` em desenvolvimento |
+| postgres.js e Drizzle | `postgres(url, { max, idle_timeout, connect_timeout })` | `prepare: false` atrás de pooler em modo transação; `sql.begin()` devolve sozinho |
+| Supabase | Pooler em modo transação (porta 6543) para serverless; modo sessão (5432) para migração e `LISTEN` | Prepared statement desligado na 6543. O `supabase-js` fala HTTP e não usa pool |
+| Python com SQLAlchemy | `create_engine(url, pool_size, max_overflow, pool_timeout, pool_pre_ping=True, pool_recycle)` | `with Session() as s:` devolve sozinho; atrás de PgBouncer em modo transação, `NullPool` |
+| Java com HikariCP | `maximumPoolSize`, `connectionTimeout`, `maxLifetime` menor que o limite do banco e da rede | `try-with-resources`; `leakDetectionThreshold` acusa conexão que não voltou |
+| Oracle | `oracledb.create_pool()` (python-oracledb) ou UCP; DRCP quando há muitos processos | `with pool.acquire() as conn:` |
+
+```text
+Você é um engenheiro de banco de dados. Quero que o meu app use as conexões do banco sem vazar,
+sem esgotar e sem travar.
+
+1. Liste todo lugar que cria cliente, pool ou conexão com o banco (arquivo e linha). Diga quantos
+   pools existem por processo e se algum é criado por requisição ou a cada recarga em
+   desenvolvimento.
+2. Faça a conta: tamanho de cada pool × instâncias × workers, contra o limite de conexões do
+   banco. Onde não souber um número (instâncias em produção, limite do plano), pergunte; não chute.
+3. Liste todo lugar que pega conexão na mão ou abre transação e diga se ela volta no caminho de
+   erro. Aponte transação que chama serviço de fora ou espera a pessoa.
+4. Diga quais timeouts existem (pegar conexão, consulta, transação ociosa, conexão ociosa) e
+   proponha valores a partir do que a tela ou o processo aguenta esperar.
+5. Se o app roda em serverless ou edge, diga por onde ele conecta (direto, pooler em modo
+   transação ou sessão, driver HTTP) e o que quebra no modo transação (prepared statement,
+   LISTEN/NOTIFY, SET, advisory lock). Diga por qual URL vão as migrações.
+6. Proponha: um módulo único em src/db/ com o pool, os timeouts e o helper de transação; pools
+   separados para jobs e relatórios; o desligamento limpo; e as métricas do pool.
+7. Escreva o teste de vazamento: com um pool de 2 conexões, dispare 20 requisições ao mesmo tempo,
+   metade falhando no meio da transação, e confira no fim que nenhuma espera e que todas as
+   conexões voltaram. Mostre o teste FALHANDO no código de hoje, se houver vazamento, antes de
+   corrigir.
+
+Regras: plano antes de alterar. Não mude o limite de conexões do banco nem a configuração do
+pooler em produção: isso eu faço, com a sua proposta. Biblioteca nova só se a do projeto não
+resolver.
+```
+
+Os modelos prontos para Node com Postgres (o módulo do pool, o teste de vazamento, o lint e o SQL
+dos papéis) estão em [`modelos/banco/`](modelos/banco/).
+
+**A regra que fica:**
+- um lint que proíbe importar o driver do banco fora de `src/db/` (`no-restricted-imports` com
+  `pg`, `postgres`, `@prisma/client` ou o do seu stack), com a mensagem "use o pool de `src/db`:
+  ele já tem tamanho, timeouts e devolve a conexão";
+- o teste de vazamento em `tests/aceitacao/`, com o pool pequeno e falhas no meio da transação;
+- `statement_timeout` e `idle_in_transaction_session_timeout` no papel do app, numa migration
+  versionada, e não num painel;
+- a conta do tamanho do pool no README de infraestrutura, revista a cada mudança de instâncias, e o
+  alerta de espera no pool.
+
+---
+
 ## Na spec: as perguntas dos fundamentos
 
 O agente não adivinha regra de segurança que ninguém escreveu. Por isso o modelo de spec do
@@ -818,6 +939,7 @@ aplica" também é resposta.
 - O que o servidor recalcula em vez de confiar no cliente? (3)
 - Qual o limite: por usuário, por página, de tamanho? (10)
 - E se o serviço de fora falhar ou demorar? (8, 9)
+- Abre conexão ou transação nova? Em que pool, e por quanto tempo ela fica aberta? (14)
 - Muda o banco? Dá para voltar atrás? (7)
 ```
 
@@ -868,6 +990,11 @@ etapa não se aplica ao projeto, diga por quê e siga.
      evento chegar 2 vezes, ou se o processamento falhar no meio?
    - Chamadas ao gateway usam idempotency key gravada antes da chamada? As chamadas externas têm
      timeout? Alguma repete uma operação que não é idempotente?
+   - Conexões com o banco (fundamento 14): quantos pools existem por processo e onde são criados;
+     algum por requisição? Conexão pega na mão que não volta no erro; transação que chama serviço
+     de fora; timeouts de pegar conexão, de consulta e de transação ociosa; em serverless, por onde
+     conecta e por qual URL vão as migrações. Faça a conta pool × instâncias × workers contra o
+     limite do banco, ou escreva "não verificado" onde faltar número.
 
 4. Dados irreversíveis, dinheiro e tempo (fundamentos 7 e 12)
    - Migrations e scripts com DROP, TRUNCATE, RENAME, DELETE ou UPDATE sem WHERE; algum caminho
@@ -926,6 +1053,7 @@ vulnerabilidades do app.
 | 11 | Dependências | Dependência nova é amarelo; CI pelo lockfile; atualizações em PRs pequenos | 8 |
 | 12 | Dinheiro e tempo | Tipo `Dinheiro`; testes de propriedade; CI em outro fuso | 2, 5 |
 | 13 | Prompt injection | Teste estrutural com resposta gravada; ferramentas com efeito pedem confirmação | 5, 8 |
+| 14 | Conexões com o banco | Lint contra o driver fora de `src/db`; teste de vazamento; timeouts no papel do app; a conta do pool | 2, 5, 9 |
 
 ---
 
@@ -941,6 +1069,10 @@ vulnerabilidades do app.
 - OWASP: [Top 10:2025](https://owasp.org/Top10/2025/0x00_2025-Introduction/), incluindo o [A10, condições excepcionais](https://owasp.org/Top10/2025/A10_2025-Mishandling_of_Exceptional_Conditions/); [API Security Top 10](https://owasp.org/www-project-api-security/) (2023); [Top 10 para aplicações com LLM](https://genai.owasp.org/llm-top-10/) (2025)
 - The Register: [o agente do Replit e o banco da SaaStr](https://www.theregister.com/2025/07/21/replit_saastr_vibe_coding_incident) (jul/2025)
 - Martin Fowler: [Parallel Change](https://www.martinfowler.com/bliki/ParallelChange.html), o expandir, migrar e contrair
+- PostgreSQL: [parâmetros de conexão do cliente](https://www.postgresql.org/docs/current/runtime-config-client.html) (`statement_timeout`, `idle_in_transaction_session_timeout`) e [pg_stat_activity](https://www.postgresql.org/docs/current/monitoring-stats.html)
+- HikariCP: [About Pool Sizing](https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing); node-postgres: [Pooling](https://node-postgres.com/features/pooling); SQLAlchemy: [Connection Pooling](https://docs.sqlalchemy.org/en/20/core/pooling.html)
+- [PgBouncer: features e modos de pool](https://www.pgbouncer.org/features.html); Supabase: [Connect to your database](https://supabase.com/docs/guides/database/connecting-to-postgres)
+- Prisma: [Connection pool (v7)](https://www.prisma.io/docs/orm/v7/prisma-client/setup-and-configuration/databases-connections/connection-pool); Vercel: [Efficiently manage database connection pools with Fluid compute](https://vercel.com/kb/guide/efficiently-manage-database-connection-pools-with-fluid-compute)
 - AWS Builders' Library: [Timeouts, retries, and backoff with jitter](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter)
 - Spracklen e outros: [We Have a Package for You!](https://www.usenix.org/conference/usenixsecurity25/presentation/spracklen) (USENIX Security 2025), sobre pacotes inventados por modelos
 - Simon Willison: [The lethal trifecta for AI agents](https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/) (jun/2025)

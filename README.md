@@ -13,7 +13,7 @@ só onde dói se der errado.
 - [**implantar-confianca.md**](implantar-confianca.md): o playbook. Você entrega pro Claude Code e ele
   monta tudo no seu projeto, uma fase por vez, pedindo sua aprovação a cada passo.
 - [**guia-de-construcao.md**](guia-de-construcao.md): o porquê de cada peça, pra quando bater a dúvida.
-- [**fundamentos.md**](fundamentos.md): os 13 erros que o agente mais comete em app com usuário,
+- [**fundamentos.md**](fundamentos.md): os 14 erros que o agente mais comete em app com usuário,
   banco e pagamento (concorrência, webhook duplicado, autorização…), com prompts de correção e uma
   auditoria que só lê.
 - [**ui-ux.md**](ui-ux.md): interface sem cara de IA e fácil de usar, em React e React Native.
@@ -30,6 +30,8 @@ só onde dói se der errado.
 - [**exemplos/credenciamento/**](exemplos/credenciamento/): protótipo de balcão em que o agente
   preenche o credenciamento e o atendente confere só as exceções. O `ui-ux.md` aplicado do começo
   ao fim.
+- [**modelos/banco/**](modelos/banco/): o pool de conexões com o banco, o teste de vazamento e os
+  timeouts por papel.
 - [**modelos/segredos/**](modelos/segredos/): senhas, tokens e chaves sem sofrimento no deploy.
 - [**apresentacao-confiar-em-agentes.html**](apresentacao-confiar-em-agentes.html): os slides, pra quem
   prefere ver a ler.

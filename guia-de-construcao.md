@@ -237,7 +237,7 @@ DevTools, o ID de outra pessoa na URL. É aí que mora boa parte das falhas: num
 200 apps "vibe-coded" publicados, 91% tinham pelo menos uma vulnerabilidade, a maioria em controle
 de acesso, injeção e autenticação.
 
-`fundamentos.md` reúne 13 desses erros. Para cada um, traz o sinal de que você tem o problema, um
+`fundamentos.md` reúne 14 desses erros. Para cada um, traz o sinal de que você tem o problema, um
 prompt de correção e a **regra que fica** (constraint, teste ou lint), porque o próximo agente não
 vai ler o arquivo. Na prática:
 - A Fase 0 roda a auditoria (só leitura) quando o perfil pede.
