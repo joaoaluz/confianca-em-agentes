@@ -686,6 +686,12 @@ Crie `docs/specs/_modelo.md`:
 - Qual o limite: por usuário, por página, de tamanho?
 - E se o serviço de fora falhar ou demorar?
 - Muda o banco? Dá para voltar atrás?
+- Abre conexão ou transação nova? Em que pool, e por quanto tempo ela fica aberta?
+
+## Consultas recorrentes (se lê ou grava no banco; ver fundamentos.md, 15)
+| Consulta | Filtro | Ordenação e limite | Frequência | Índice |
+|---|---|---|---|---|
+| <ex.: pedidos do cliente> | cliente_id = ? | criado_em desc, 20 por página | a cada abertura do app | (cliente_id, criado_em desc, id desc) |
 
 ## Interface (se tiver tela; ver ui-ux.md)
 - Tarefa principal de cada tela e o orçamento de passos (ex.: emitir em até 8 teclas)

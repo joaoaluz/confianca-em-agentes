@@ -13,7 +13,7 @@ Pedir "faça seguro" no prompt não resolve, pelo mesmo motivo que pedir qualida
 código. Por isso cada fundamento termina numa **regra que fica**: uma constraint, um teste ou um
 lint que barra o erro na próxima vez, porque o próximo agente não vai ler este arquivo.
 
-## Os 14 fundamentos
+## Os 15 fundamentos
 
 | # | Fundamento | A pergunta que ninguém fez |
 |---|---|---|
@@ -31,6 +31,7 @@ lint que barra o erro na próxima vez, porque o próximo agente não vai ler est
 | 12 | [Dinheiro e tempo](#12-dinheiro-e-tempo) | R$ 0,10 + R$ 0,20 dá R$ 0,30? |
 | 13 | [Prompt injection](#13-prompt-injection) | E se o texto que a IA lê der ordens? |
 | 14 | [Conexões com o banco](#14-conexões-com-o-banco) | E se mil requisições pedirem conexão ao mesmo tempo? |
+| 15 | [Índices para as consultas que se repetem](#15-índices-para-as-consultas-que-se-repetem) | E quando essa tabela tiver um milhão de linhas? |
 
 ## Como usar
 
@@ -54,7 +55,7 @@ Spring, `@Version` e `@Transactional`; no Oracle, o erro de duplicidade é o `OR
 | Projeto pessoal pequeno | 3, 6 e 11; mais o 2 se tiver pagamento |
 | Produto com usuários, app mobile com backend, API pública | Todos, a partir da auditoria |
 | Código regulado (pagamentos, saúde, LGPD) | Todos; 1, 2, 3, 6, 7 e 12 sempre vermelhos |
-| Infra, migrações, dados irreversíveis | 7, 8, 9 e 14 |
+| Infra, migrações, dados irreversíveis | 7, 8, 9, 14 e 15 |
 | App serverless ou edge com banco | Os do perfil de base, mais o 14 desde o primeiro deploy |
 | Biblioteca ou CLI | 4, 5, 8, 9 e 11 |
 | Código legado sem testes | O 5 primeiro (testes de caracterização), depois a auditoria |
@@ -926,6 +927,117 @@ dos papéis) estão em [`modelos/banco/`](modelos/banco/).
 
 ---
 
+## 15. Índices para as consultas que se repetem
+
+**O que é:** sem o índice certo, o banco lê a tabela inteira para achar 20 linhas. Com 100 linhas
+ninguém percebe; com um milhão, a tela trava e o banco inteiro fica lento junto. O agente escreve a
+consulta que funciona no banco de desenvolvimento, quase vazio, e não olha o plano. Quando lembra
+de índice, cria um em cada coluna, na ordem errada, ou num formato que a consulta não usa.
+
+**Onde quebra:** listagem por usuário ou por empresa com ordenação ("os meus pedidos, mais recentes
+primeiro"); chave estrangeira sem índice (o Postgres não cria sozinho, e o MySQL cria); filtro com
+função na coluna (`lower(email)`, `date(criado_em)`) sem índice da expressão; `LIKE '%texto%'`;
+paginação com `OFFSET` grande; filtro em coluna de JSON; policy de RLS que compara uma coluna sem
+índice; e `CREATE INDEX` sem `CONCURRENTLY` em tabela grande, que trava a escrita durante a criação.
+
+**Sinal de que você tem:** a tela que fica mais lenta a cada mês, sem mudança no código; `Seq Scan`
+numa tabela grande no `EXPLAIN`; a mesma consulta no topo do `pg_stat_statements`; CPU do banco
+alta com pouco usuário; dezenas de índices numa tabela e escrita lenta.
+
+**Por que importa:** consulta lenta não fica só lenta. Ela segura a conexão por mais tempo, o pool
+esgota (fundamento 14) e o app inteiro para. E o problema chega aos poucos, com o crescimento dos
+dados, quando ninguém lembra mais da consulta.
+
+**Como resolve: o índice nasce da consulta, não da tabela.**
+
+1. **Liste as consultas recorrentes na spec.** Para cada tela, rota e job: o filtro, a ordenação, o
+   limite e quantas vezes roda. Exemplo: "pedidos do cliente, mais recentes primeiro, 20 por página,
+   a cada abertura do app". O índice é planejado a partir dessa lista, no mesmo PR da consulta.
+2. **Composto na ordem certa:** primeiro as colunas comparadas com igualdade, depois a da ordenação,
+   por último a de intervalo. `WHERE cliente_id = ? ORDER BY criado_em DESC` pede
+   `(cliente_id, criado_em DESC)`. Um índice `(a, b)` serve a consultas por `a` e por `a, b`, mas
+   não só por `b`.
+3. **Escolha o formato pela consulta:**
+   - **parcial**, quando a consulta lê só um pedaço da tabela: `WHERE status = 'pendente'`,
+     `WHERE apagado_em IS NULL`;
+   - **de expressão**, quando a consulta usa uma função na coluna: índice em `lower(email)`;
+   - **com colunas incluídas** (`INCLUDE`), para a listagem mais quente ser respondida só pelo
+     índice, sem ler a tabela;
+   - **outro tipo de índice** quando o B-tree não serve: GIN para JSONB, arrays e busca de texto
+     (`to_tsvector`, ou `pg_trgm` para `ILIKE '%texto%'`); BRIN para tabela enorme que só cresce
+     por data; GiST para geografia e intervalos; HNSW (pgvector) para embeddings.
+4. **Toda chave estrangeira com índice** que comece pelas colunas dela. Sem ele, o join fica lento
+   e apagar uma linha da tabela pai lê a tabela filha inteira.
+5. **Paginação por cursor**, não por `OFFSET`: `WHERE (criado_em, id) < (?, ?) ORDER BY criado_em
+   DESC, id DESC LIMIT 20`, com o `id` no fim do índice para desempatar.
+6. **Não indexe tudo.** Cada índice custa em toda escrita e ocupa espaço. Coluna com poucos valores
+   (um booleano, um status com três opções) sozinha raramente ajuda: use índice parcial. Índice que
+   é o começo de outro sobra.
+7. **Prove com o plano, num banco com volume.** `EXPLAIN (ANALYZE, BUFFERS)` no banco de teste
+   preenchido com um seed de volume parecido com o de produção, depois de um `ANALYZE`. Com poucas
+   linhas, o banco lê a tabela inteira, e está certo: o plano só vale com volume.
+8. **Crie sem travar:** em tabela que já tem dados, `CREATE INDEX CONCURRENTLY`, fora de transação,
+   com `lock_timeout`. Se falhar, ele deixa um índice inválido, que precisa ser apagado antes de
+   tentar de novo.
+9. **Policies de RLS também usam índice:** a coluna que a policy compara (`user_id`, `empresa_id`)
+   precisa de índice. No Supabase, escreva `(select auth.uid())` na policy, para a função rodar uma
+   vez por consulta, e não uma vez por linha.
+10. **Revise a cada mês:** as consultas mais caras no `pg_stat_statements` (tempo total, que é a
+    frequência vezes a duração), as tabelas grandes lidas inteiras, os índices nunca usados e os
+    inválidos.
+
+Índice não resolve consulta demais: o N+1 (uma consulta por item da lista) se resolve juntando as
+consultas (join, `include`, `IN`), não com índice.
+
+**Em outros bancos:**
+
+| Banco | O que muda |
+|---|---|
+| MySQL (InnoDB) | A chave primária organiza a tabela: prefira uma chave curta e crescente. A chave estrangeira já ganha índice. Não há índice parcial; há índice de expressão (8.0.13 em diante) e `EXPLAIN ANALYZE` |
+| Oracle | Chave estrangeira sem índice também trava a tabela filha em `UPDATE` e `DELETE` na pai. Índice de função para `UPPER(email)`; o plano sai do `DBMS_XPLAN.DISPLAY_CURSOR` |
+| SQL Server | Índice filtrado no lugar do parcial; `INCLUDE` como no Postgres; o plano real pelo `SET STATISTICS XML ON` |
+| MongoDB | A mesma ordem do composto (igualdade, ordenação, intervalo); `explain("executionStats")` mostra se houve `COLLSCAN` |
+
+```text
+Você é um engenheiro de banco de dados. Quero que as consultas que o meu app repete usem índice e
+continuem rápidas quando a base crescer.
+
+1. Liste as consultas recorrentes do app (arquivo e linha): a de cada tela, rota e job, com o
+   filtro, a ordenação, o limite e uma estimativa de quantas vezes roda. Inclua as que o ORM gera.
+   Aponte N+1 (uma consulta por item de lista).
+2. Liste os índices que existem hoje (pelas migrations ou pelo banco de teste) e, para cada
+   consulta recorrente, diga qual índice ela usa ou deveria usar. Aponte chave estrangeira sem
+   índice, filtro com função na coluna, LIKE com % no começo, paginação por OFFSET e coluna usada
+   em policy de RLS sem índice.
+3. Se houver pg_stat_statements no banco de teste ou numa réplica que eu indicar, traga as 20
+   consultas de maior tempo total. Não rode nada em produção.
+4. Proponha os índices: um por necessidade, na ordem certa, parcial ou de expressão quando couber,
+   e diga quais índices atuais sobram (nunca usados, ou começo de outro). Para cada um, a consulta
+   que ele atende.
+5. Prove no banco de teste com um seed de volume: o EXPLAIN (ANALYZE, BUFFERS) de antes e de depois
+   de cada consulta. Sem volume parecido com o de produção, diga que o plano não vale.
+6. Escreva a migration com CREATE INDEX CONCURRENTLY (fora de transação, com lock_timeout) e o
+   teste de planos com as consultas recorrentes. Mostre o teste FALHANDO antes do índice.
+
+Regras: plano antes de alterar. Não apague índice nenhum sem o meu OK. Não rode migration em
+produção: isso passa pelo deploy, com o PR amarelo.
+```
+
+Os modelos (o teste de planos, a migration de exemplo e o SQL de diagnóstico) estão em
+[`modelos/banco/`](modelos/banco/).
+
+**A regra que fica:**
+- a seção "Consultas recorrentes" na spec, com o índice de cada uma;
+- o teste de planos em `tests/aceitacao/`: roda o `EXPLAIN` de cada consulta recorrente num banco
+  de teste com volume e reprova se uma tabela grande for lida inteira ou se o índice planejado não
+  for usado. Consulta recorrente nova entra no teste no mesmo PR;
+- no mesmo teste, a checagem de que toda chave estrangeira tem índice;
+- migration com `CREATE INDEX` sem `CONCURRENTLY` em tabela existente deixa o PR amarelo (um lint de
+  migration, como o squawk, acusa sozinho);
+- o diagnóstico mensal (`diagnostico-indices.sql`), cujas sugestões viram PR com a prova do plano.
+
+---
+
 ## Na spec: as perguntas dos fundamentos
 
 O agente não adivinha regra de segurança que ninguém escreveu. Por isso o modelo de spec do
@@ -940,6 +1052,8 @@ aplica" também é resposta.
 - Qual o limite: por usuário, por página, de tamanho? (10)
 - E se o serviço de fora falhar ou demorar? (8, 9)
 - Abre conexão ou transação nova? Em que pool, e por quanto tempo ela fica aberta? (14)
+- Quais consultas esta funcionalidade repete (filtro, ordenação, limite, frequência), e qual índice
+  atende cada uma? (15)
 - Muda o banco? Dá para voltar atrás? (7)
 ```
 
@@ -995,6 +1109,10 @@ etapa não se aplica ao projeto, diga por quê e siga.
      de fora; timeouts de pegar conexão, de consulta e de transação ociosa; em serverless, por onde
      conecta e por qual URL vão as migrações. Faça a conta pool × instâncias × workers contra o
      limite do banco, ou escreva "não verificado" onde faltar número.
+   - Índices (fundamento 15): as consultas recorrentes de cada tela, rota e job, e o índice que cada
+     uma usa; chave estrangeira sem índice; filtro com função na coluna; LIKE com % no começo;
+     paginação por OFFSET; coluna de policy de RLS sem índice; N+1. Plano de consulta só vale num
+     banco de teste com volume; sem ele, escreva "não verificado".
 
 4. Dados irreversíveis, dinheiro e tempo (fundamentos 7 e 12)
    - Migrations e scripts com DROP, TRUNCATE, RENAME, DELETE ou UPDATE sem WHERE; algum caminho
@@ -1054,6 +1172,7 @@ vulnerabilidades do app.
 | 12 | Dinheiro e tempo | Tipo `Dinheiro`; testes de propriedade; CI em outro fuso | 2, 5 |
 | 13 | Prompt injection | Teste estrutural com resposta gravada; ferramentas com efeito pedem confirmação | 5, 8 |
 | 14 | Conexões com o banco | Lint contra o driver fora de `src/db`; teste de vazamento; timeouts no papel do app; a conta do pool | 2, 5, 9 |
+| 15 | Índices | Consultas recorrentes na spec; teste de planos com volume; FK sem índice reprova; `CREATE INDEX` sem `CONCURRENTLY` é amarelo | 4, 5, 8 |
 
 ---
 
@@ -1073,6 +1192,9 @@ vulnerabilidades do app.
 - HikariCP: [About Pool Sizing](https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing); node-postgres: [Pooling](https://node-postgres.com/features/pooling); SQLAlchemy: [Connection Pooling](https://docs.sqlalchemy.org/en/20/core/pooling.html)
 - [PgBouncer: features e modos de pool](https://www.pgbouncer.org/features.html); Supabase: [Connect to your database](https://supabase.com/docs/guides/database/connecting-to-postgres)
 - Prisma: [Connection pool (v7)](https://www.prisma.io/docs/orm/v7/prisma-client/setup-and-configuration/databases-connections/connection-pool); Vercel: [Efficiently manage database connection pools with Fluid compute](https://vercel.com/kb/guide/efficiently-manage-database-connection-pools-with-fluid-compute)
+- PostgreSQL: [índices](https://www.postgresql.org/docs/current/indexes.html) (compostos, parciais, de expressão, `INCLUDE`), [EXPLAIN](https://www.postgresql.org/docs/current/using-explain.html), [CREATE INDEX CONCURRENTLY](https://www.postgresql.org/docs/current/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY) e [pg_stat_statements](https://www.postgresql.org/docs/current/pgstatstatements.html)
+- Markus Winand: [Use The Index, Luke](https://use-the-index-luke.com/) (ordem do índice composto, paginação por cursor)
+- Supabase: [desempenho de RLS](https://supabase.com/docs/guides/database/postgres/row-level-security#rls-performance-recommendations); [squawk](https://squawkhq.com/), lint de migrations do Postgres
 - AWS Builders' Library: [Timeouts, retries, and backoff with jitter](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter)
 - Spracklen e outros: [We Have a Package for You!](https://www.usenix.org/conference/usenixsecurity25/presentation/spracklen) (USENIX Security 2025), sobre pacotes inventados por modelos
 - Simon Willison: [The lethal trifecta for AI agents](https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/) (jun/2025)

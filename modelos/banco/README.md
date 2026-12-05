@@ -1,7 +1,8 @@
-# Modelos de banco: o pool de conexões
+# Modelos de banco: o pool de conexões e os índices
 
-Os arquivos do [fundamento 14](../../fundamentos.md#14-conexões-com-o-banco), para Node com
-Postgres (`pg`). Em outro stack, a ideia é a mesma, e a tabela do fundamento diz onde fica cada
+Os arquivos dos fundamentos [14](../../fundamentos.md#14-conexões-com-o-banco) e
+[15](../../fundamentos.md#15-índices-para-as-consultas-que-se-repetem), para Node com Postgres
+(`pg`). Em outro stack, a ideia é a mesma, e a tabela do fundamento diz onde fica cada
 ajuste.
 
 | Arquivo | Para quê | Vai para |
@@ -10,6 +11,9 @@ ajuste.
 | `vazamento.test.ts` | Prova que toda conexão volta, que o pool esgotado falha rápido e que consulta e transação esquecidas são cortadas | `tests/aceitacao/` |
 | `eslint.banco.mjs` | Barra o driver do banco fora de `src/db/` | Junte ao `eslint.config` do projeto |
 | `papel-do-app.sql` | Limite de conexões e timeouts por papel (web, jobs), versionados | Uma migration |
+| `planos.test.ts` | Roda o `EXPLAIN` das consultas recorrentes com volume e reprova tabela grande lida inteira, índice planejado que não é usado e chave estrangeira sem índice | `tests/aceitacao/` |
+| `indices-exemplo.sql` | Os índices das consultas do teste: composto na ordem certa, parcial e de expressão, criados sem travar a escrita | Uma migration sem transação |
+| `diagnostico-indices.sql` | Só lê: as consultas mais caras, as tabelas lidas inteiras, os índices sem uso e os inválidos | Rode por mês, na réplica ou fora do pico |
 
 ## Comandos
 
@@ -20,6 +24,18 @@ npm i pg && npm i -D @types/pg typescript-eslint
 DATABASE_URL=<banco de teste> DB_POOL_MAX=2 DB_ESPERA_MS=300 DB_CONSULTA_MS=500 \
 DB_TRANSACAO_OCIOSA_MS=500 node --test --test-force-exit --experimental-strip-types \
   tests/aceitacao/vazamento.test.ts
+```
+
+## O teste de planos
+
+Ele só vale com volume. No banco de teste, rode antes um seed de volume, com as tabelas grandes
+perto do tamanho de produção (o `GRANDES` do teste diz o mínimo e reprova se faltar). Troque as
+consultas do exemplo pelas da seção "Consultas recorrentes" das specs, cada uma com o índice
+planejado. A checagem de chave estrangeira olha o schema `public`; ajuste se o app usa outro.
+
+```bash
+DATABASE_URL=<banco de teste, com o seed de volume> node --test --test-force-exit \
+  --experimental-strip-types tests/aceitacao/planos.test.ts
 ```
 
 ## A conta, antes de escolher o tamanho
